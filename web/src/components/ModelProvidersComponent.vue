@@ -1,409 +1,275 @@
 <template>
   <div class="model-providers-section">
-    <div class="header-section">
-      <div class="header-content">
-        <div class="section-title">自定义供应商</div>
-        <p class="section-description">添加自定义的LLM供应商，支持OpenAI兼容的API格式。</p>
-      </div>
-      <a-button type="primary" @click="openAddCustomProviderModal" class="add-btn lucide-icon-btn">
-        <template #icon>
-          <Plus :size="16" />
-        </template>
-        添加自定义供应商
-      </a-button>
-    </div>
-
-    <div class="custom-providers-section">
-      <!-- 自定义供应商列表 -->
-      <div
-        class="custom-provider-card"
-        v-for="(provider, providerId) in customProviders"
-        :key="providerId"
-      >
-        <div class="card-header">
-          <div class="provider-info">
-            <h4>{{ provider.name }}</h4>
-            <span class="provider-id">ID: {{ providerId }}</span>
-          </div>
-          <div class="provider-actions">
-            <a-button
-              type="text"
-              size="small"
-              class="lucide-icon-btn"
-              @click="testCustomProvider(providerId, provider.default)"
-            >
-              <template #icon>
-                <PlugZap :size="14" />
-              </template>
-              测试连接
-            </a-button>
-            <a-button
-              type="text"
-              size="small"
-              class="lucide-icon-btn"
-              @click="openEditCustomProviderModal(providerId, provider)"
-            >
-              <template #icon>
-                <Pencil :size="14" />
-              </template>
-              编辑
-            </a-button>
-            <a-popconfirm
-              title="确定要删除这个自定义供应商吗？"
-              @confirm="deleteCustomProvider(providerId)"
-              ok-text="确定"
-              cancel-text="取消"
-            >
-              <a-button type="text" size="small" danger class="lucide-icon-btn">
-                <template #icon>
-                  <Trash2 :size="14" />
-                </template>
-                删除
-              </a-button>
-            </a-popconfirm>
-          </div>
+    <!-- 设置默认模型 -->
+    <div class="default-models-section">
+      <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
+        <div>
+          <div class="section-title">设置默认模型</div>
+          <p class="section-description">请在开始之前完成这些设置</p>
         </div>
-        <div class="card-content">
-          <div class="provider-details">
-            <div class="detail-item">
-              <span class="label">API地址:</span>
-              <span class="value">{{ provider.base_url }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="label">默认模型:</span>
-              <span class="value">{{ provider.default }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="label">可用模型:</span>
-              <span class="value">{{ provider.models?.join(', ') || '无' }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 无自定义供应商时的提示 -->
-      <div v-if="Object.keys(customProviders).length === 0" class="empty-state">
-        <a-empty description="暂无自定义供应商">
-          <!-- <a-button type="primary" @click="openAddCustomProviderModal">添加自定义供应商</a-button> -->
-        </a-empty>
-      </div>
-    </div>
-
-    <a-divider />
-
-    <!-- 系统内置供应商 -->
-    <div class="builtin-providers-section">
-      <div class="section-header">
-        <div class="section-subtitle">系统内置供应商</div>
-        <div class="providers-stats">
-          <span class="stats-item available"> {{ modelKeys.length }} 可用 </span>
-          <span class="stats-item unavailable"> {{ notModelKeys.length }} 未配置 </span>
-        </div>
-      </div>
-      <p class="section-description">
-        请在 <code>.env</code> 文件中配置对应的 APIKEY，并重新启动服务
-      </p>
-
-      <!-- 已配置的供应商 -->
-      <div
-        class="model-provider-card configured-provider"
-        v-for="(item, key) in modelKeys"
-        :key="key"
-      >
-        <div class="card-header" @click="toggleExpand(item)">
-          <div :class="{ 'model-icon': true, available: modelStatus[item] }">
-            <img :src="modelIcons[item] || modelIcons.default" alt="模型图标" />
-          </div>
-          <div class="model-title-container">
-            <div class="model-name">{{ modelNames[item].name }}</div>
-          </div>
-          <div class="provider-meta">
-            <a-button
-              type="text"
-              class="expand-button lucide-icon-btn"
-              @click.stop="openProviderConfig(item)"
-              title="配置模型"
-            >
-              <Settings :size="14" /> 已选 {{ modelNames[item].models?.length || 0 }} 个模型
-            </a-button>
-          </div>
-        </div>
-        <div class="card-body-wrapper" :class="{ expanded: expandedModels[item] }">
-          <div class="card-body" v-if="modelStatus[item]">
-            <div class="card-models" v-for="(model, idx) in modelNames[item].models" :key="idx">
-              <div class="model_name">{{ model }}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 未配置的供应商 -->
-      <div
-        class="model-provider-card unconfigured-provider"
-        v-for="(item, key) in notModelKeys"
-        :key="key"
-      >
-        <div class="card-header">
-          <div class="model-icon">
-            <img :src="modelIcons[item] || modelIcons.default" alt="模型图标" />
-          </div>
-          <div class="model-title-container">
-            <div class="model-name">{{ modelNames[item].name }}</div>
-            <a :href="modelNames[item].url" target="_blank" class="model-url">
-              查看信息 <CircleHelp :size="13" />
-            </a>
-          </div>
-          <div class="missing-keys">
-            需配置<span>{{ modelNames[item].env }}</span>
-          </div>
-          <a-button
-            type="text"
-            class="expand-button lucide-icon-btn"
-            @click.stop="openProviderConfig(item)"
-            title="配置模型"
-          >
-            <Settings :size="14" /> 配置
+        <div>
+          <a-button type="primary" @click="openAddModelModal" class="add-model-btn">
+            <template #icon><Plus :size="16" /></template>
+            模型接入
           </a-button>
         </div>
       </div>
+
+      <div class="default-models-card">
+        <a-form :label-col="{ span: 4 }" :wrapper-col="{ span: 20 }" label-align="left" class="default-model-form">
+          <a-form-item required>
+            <template #label>
+              <span class="custom-label">
+                <span class="required-asterisk">*</span>LLM
+                <a-tooltip title="大语言模型"><CircleHelp :size="14" class="help-icon" /></a-tooltip>
+              </span>
+            </template>
+            <ModelSelectorComponent
+              :model_spec="configStore.config?.default_model"
+              modelType="LLM"
+              @select-model="handleDefaultModelChange('default_model', $event)"
+              placeholder="请选择模型"
+              size="middle"
+              style="width: 100%"
+            />
+          </a-form-item>
+          
+          <a-form-item>
+             <template #label>
+               <span class="custom-label">
+                  Embedding
+                  <a-tooltip title="文本嵌入模型"><CircleHelp :size="14" class="help-icon" /></a-tooltip>
+               </span>
+            </template>
+            <EmbeddingModelSelector
+              :value="configStore.config?.embed_model"
+              @change="handleDefaultModelChange('embed_model', $event)"
+              placeholder="请选择模型"
+              size="middle"
+              style="width: 100%"
+            />
+          </a-form-item>
+
+          <a-form-item>
+             <template #label>
+               <span class="custom-label">
+                  VLM
+                  <a-tooltip title="视觉大语言模型"><CircleHelp :size="14" class="help-icon" /></a-tooltip>
+               </span>
+            </template>
+            <ModelSelectorComponent
+              :model_spec="configStore.config?.vlm_model"
+              modelType="VLM"
+              @select-model="handleDefaultModelChange('vlm_model', $event)"
+              placeholder="请选择模型"
+              size="middle"
+              style="width: 100%"
+            />
+          </a-form-item>
+
+          <a-form-item>
+             <template #label>
+               <span class="custom-label">
+                  ASR
+                  <a-tooltip title="自动语音识别模型"><CircleHelp :size="14" class="help-icon" /></a-tooltip>
+               </span>
+            </template>
+            <ModelSelectorComponent
+              :model_spec="configStore.config?.asr_model"
+              modelType="ASR"
+              @select-model="handleDefaultModelChange('asr_model', $event)"
+              placeholder="请选择模型"
+              size="middle"
+              style="width: 100%"
+            />
+          </a-form-item>
+
+          <a-form-item>
+             <template #label>
+               <span class="custom-label">
+                  Rerank
+                  <a-tooltip title="重排序模型"><CircleHelp :size="14" class="help-icon" /></a-tooltip>
+               </span>
+            </template>
+            <a-select
+              :value="configStore.config?.reranker"
+              @change="handleDefaultModelChange('reranker', $event)"
+              placeholder="请选择模型"
+              size="middle"
+              style="width: 100%"
+            >
+              <a-select-option v-for="(name, idx) in rerankerChoices" :key="idx" :value="name">
+                 {{ name }}
+              </a-select-option>
+            </a-select>
+          </a-form-item>
+
+          <a-form-item>
+             <template #label>
+               <span class="custom-label">
+                  TTS
+                  <a-tooltip title="文字转语音模型"><CircleHelp :size="14" class="help-icon" /></a-tooltip>
+               </span>
+            </template>
+            <ModelSelectorComponent
+              :model_spec="configStore.config?.tts_model"
+              modelType="TTS"
+              @select-model="handleDefaultModelChange('tts_model', $event)"
+              placeholder="请选择模型"
+              size="middle"
+              style="width: 100%"
+            />
+          </a-form-item>
+        </a-form>
+      </div>
     </div>
 
-    <!-- 模型提供商配置弹窗 -->
-    <a-modal
-      class="provider-config-modal"
-      v-model:open="providerConfig.visible"
-      :title="`配置${providerConfig.providerName}模型`"
-      @ok="saveProviderConfig"
-      @cancel="cancelProviderConfig"
-      :okText="'保存配置'"
-      :cancelText="'取消'"
-      :ok-type="'primary'"
-      :width="800"
-    >
-      <div v-if="providerConfig.loading" class="modal-loading-container">
-        <a-spin :indicator="h(LoaderCircle, { size: 32, color: 'var(--main-color)' })" />
-        <div class="loading-text">正在获取模型列表...</div>
+    <!-- 添加了的模型 -->
+    <div class="providers-management-section">
+      <div class="section-header">
+        <div class="section-title">添加了的模型</div>
       </div>
-      <div v-else class="modal-config-content">
-        <div class="modal-config-header">
-          <p class="description">
-            勾选您希望在系统中启用的模型，请注意，列表中可能包含非对话模型，请仔细甄别。
-          </p>
-        </div>
 
-        <div class="provider-auth-section">
-          <div class="field-label">API Key（可选）</div>
-          <a-input-password
-            v-model:value="providerConfig.apiKey"
-            placeholder="不填则使用服务端环境变量"
-            allow-clear
-          />
-        </div>
-
-        <div class="provider-default-section">
-          <div class="field-label">该供应商默认模型</div>
-          <a-select
-            class="full-width"
-            :value="providerConfig.defaultModel"
-            :options="providerConfig.selectedModels.map((m) => ({ label: m, value: m }))"
-            @change="(value) => (providerConfig.defaultModel = value)"
-            placeholder="请选择默认模型"
-          />
-          <a-checkbox v-model:checked="providerConfig.setAsSystemDefault" style="margin-top: 8px">
-            同时设为系统默认对话模型
-          </a-checkbox>
-        </div>
-
-        <div class="modal-models-section">
-          <!-- 警告：检测到失效模型 -->
-          <div
-            v-if="unsupportedModels.length > 0"
-            class="simple-notice warning"
-            style="margin-bottom: 20px"
-          >
-            <p>检测到配置中包含当前供应商列表中不存在的模型。以下模型可能已失效或被供应商移除：</p>
-            <div class="unsupported-list">
-              <a-tag
-                closable
-                v-for="model in unsupportedModels"
-                :key="model"
-                color="error"
-                @close="removeModel(model)"
-                style="margin-bottom: 4px"
+      <div class="added-models-list">
+        <!-- 供应商卡片 -->
+        <div class="model-provider-card" v-for="provider in displayProviders" :key="provider.id">
+          <div class="card-header">
+            <div class="provider-info">
+              <img :src="provider.icon" alt="icon" class="provider-icon" />
+              <h3 class="provider-name">{{ provider.name }}</h3>
+            </div>
+            <div class="provider-actions">
+               <a-button type="text" class="action-btn" @click="testProviderConnection(provider)" title="测试连接">
+                 <PlugZap :size="14" />
+               </a-button>
+               <a-button type="text" class="action-btn" @click="openEditApiKey(provider)" title="配置 API Key">
+                 <Settings :size="14" /> <span class="action-text">API-Key</span>
+               </a-button>
+               <a-button type="text" class="action-btn" @click="toggleProviderExpand(provider.id, provider.isCustom)">
+                 {{ expandedProviders[provider.id] ? '隐藏模型' : '展示更多模型' }}
+                 <ChevronUp v-if="expandedProviders[provider.id]" :size="14" style="margin-left: 4px;" />
+                 <ChevronDown v-else :size="14" style="margin-left: 4px;" />
+               </a-button>
+               <a-popconfirm title="确定要删除这个提供商吗？" @confirm="deleteProvider(provider)">
+                 <a-button type="text" class="action-btn delete-btn" title="删除">
+                   <Trash2 :size="14" />
+                 </a-button>
+               </a-popconfirm>
+            </div>
+          </div>
+          <div class="card-body" v-show="expandedProviders[provider.id]">
+            <div class="model-tags" v-if="provider.tags && provider.tags.length">
+              <a-tag 
+                v-for="tag in provider.tags" 
+                :key="tag" 
+                class="provider-tag"
+                :class="{ active: activeTagFilters[provider.id] === tag }"
+                @click="setActiveTagFilter(provider.id, tag)"
+                style="cursor: pointer;"
               >
-                {{ model }}
+                {{ tag }}
               </a-tag>
             </div>
-            <a-button
-              size="small"
-              type="primary"
-              danger
-              ghost
-              @click="removeAllUnsupported"
-              class="clear-btn"
-            >
-              一键移除所有失效模型
-            </a-button>
-          </div>
-
-          <div class="model-search" v-if="providerConfig.allModels.length > 0">
-            <a-input
-              v-model:value="providerConfig.searchQuery"
-              placeholder="搜索模型..."
-              allow-clear
-            >
-              <template #prefix>
-                <Search :size="14" />
-              </template>
-            </a-input>
-          </div>
-
-          <!-- 显示选中统计信息 -->
-          <div class="selection-summary" v-if="providerConfig.allModels.length > 0">
-            <span>已选择 {{ providerConfig.selectedModels.length }} 个模型</span>
-            <span v-if="providerConfig.searchQuery" class="filter-info">
-              （当前筛选显示 {{ filteredModels.length }} 个）
-            </span>
-          </div>
-
-          <div class="modal-checkbox-list" v-if="providerConfig.allModels.length > 0">
-            <div v-for="(model, index) in filteredModels" :key="index" class="modal-checkbox-item">
-              <a-checkbox
-                :checked="providerConfig.selectedModels.includes(model.id)"
-                @change="(e) => handleModelSelect(model.id, e.target.checked)"
-              >
-                {{ model.id }}
-              </a-checkbox>
+            
+            <div v-if="providerModelsLoading[provider.id]" class="loading-models">
+               <a-spin size="small" /> <span style="margin-left: 8px; color: var(--gray-500); font-size: 12px;">加载模型中...</span>
             </div>
-          </div>
-
-          <!-- 手动管理模式 (当无法获取模型列表时) -->
-          <div v-if="providerConfig.allModels.length === 0" class="modal-manual-manage">
-            <div
-              v-if="!modelStatus[providerConfig.provider]"
-              class="simple-notice warning"
-              style="margin-bottom: 16px"
-            >
-              请在 .env 中配置对应的 APIKEY，并重新启动服务
-            </div>
-
-            <div class="manual-manage-container">
-              <div class="manual-header">
-                <div class="simple-notice info">
-                  无法获取模型列表，您可以手动管理模型配置。该提供商暂未适配自动获取模型列表，或者网络请求失败。您可以在下方手动添加或移除模型。
+            <div class="models-list" v-else>
+              <div class="model-item" v-for="model in filteredProviderModels(provider.id)" :key="model.id">
+                <div class="model-info">
+                  <span class="model-id">{{ model.id }}</span>
+                  <span v-if="model.name && model.name !== model.id" class="model-desc">{{ model.name }}</span>
+                  <a-tag class="model-type" v-if="model.type" :bordered="false" color="processing">{{ model.type }}</a-tag>
                 </div>
-              </div>
-
-              <div class="manual-add-box" style="margin: 16px 0">
-                <a-input-search
-                  v-model:value="manualModelInput"
-                  placeholder="请输入模型ID（如：gpt-4）"
-                  enter-button="添加模型"
-                  @search="addManualModel"
+                <a-switch 
+                  :checked="provider.enabledModels.includes(model.id)" 
+                  @change="(checked) => toggleModelEnable(provider.id, model.id, checked, provider.isCustom)" 
+                  size="small" 
                 />
-              </div>
-
-              <div class="current-models-list">
-                <h4 style="margin-bottom: 10px; font-weight: 600">
-                  当前配置的模型 ({{ providerConfig.selectedModels.length }})
-                </h4>
-                <div
-                  v-if="providerConfig.selectedModels.length === 0"
-                  class="empty-text"
-                  style="color: var(--gray-500); padding: 8px 0"
-                >
-                  暂无配置模型
-                </div>
-                <div class="tags-container">
-                  <a-tag
-                    v-for="model in providerConfig.selectedModels"
-                    :key="model"
-                    closable
-                    color="blue"
-                    @close="removeModel(model)"
-                    style="margin-bottom: 8px; padding: 4px 8px"
-                  >
-                    {{ model }}
-                  </a-tag>
-                </div>
               </div>
             </div>
           </div>
         </div>
+        
+        <!-- 空状态 -->
+        <div v-if="displayProviders.length === 0" class="empty-state">
+          <a-empty description="暂未添加任何模型">
+            <a-button type="primary" @click="openAddModelModal">去添加模型</a-button>
+          </a-empty>
+        </div>
+      </div>
+    </div>
+
+    <!-- 添加模型弹窗 -->
+    <a-modal
+      v-model:open="addModelModal.visible"
+      title="添加模型"
+      @ok="saveNewModel"
+      @cancel="addModelModal.visible = false"
+      :confirmLoading="addModelModal.loading"
+      :okText="'保存'"
+      :cancelText="'取消'"
+      :width="600"
+    >
+      <div class="modal-form-container">
+        <a-form layout="vertical">
+          <a-form-item label="服务商">
+            <a-select v-model:value="addModelModal.form.providerType" @change="onProviderTypeChange" class="full-width" show-search option-filter-prop="label">
+              <a-select-option value="custom" label="自定义 (OpenAI兼容接口)">自定义 (OpenAI兼容接口)</a-select-option>
+              <a-select-option v-for="item in availableBuiltinProviders" :key="item.id" :value="item.id" :label="item.name">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <img :src="item.icon" alt="icon" style="width: 16px; height: 16px; object-fit: contain;" />
+                  {{ item.name }}
+                </div>
+              </a-select-option>
+            </a-select>
+          </a-form-item>
+
+          <template v-if="addModelModal.form.providerType === 'custom'">
+            <a-form-item required>
+              <template #label>
+                模型名称
+              </template>
+              <a-input v-model:value="addModelModal.form.modelName" placeholder="例如：gpt-4, claude-3-opus" />
+            </a-form-item>
+            <a-form-item required>
+              <template #label>
+                Base URL
+              </template>
+              <a-input v-model:value="addModelModal.form.baseUrl" placeholder="例如：https://api.openai.com/v1" />
+            </a-form-item>
+          </template>
+
+          <a-form-item>
+            <template #label>
+              API Key <span class="optional-text">(可选)</span>
+            </template>
+            <a-input-password v-model:value="addModelModal.form.apiKey" placeholder="输入 API Key" allow-clear />
+          </a-form-item>
+
+          <a-form-item label="连接测试">
+            <a-button @click="testConnectionInModal" :loading="addModelModal.testing" :disabled="!canTestInModal">测试连接</a-button>
+          </a-form-item>
+        </a-form>
       </div>
     </a-modal>
 
-    <!-- 自定义供应商配置弹窗 -->
+    <!-- 配置 API Key 弹窗 -->
     <a-modal
-      v-model:open="customProviderModal.visible"
-      :title="customProviderModal.isEdit ? '编辑自定义供应商' : '添加自定义供应商'"
-      @ok="saveCustomProvider"
-      @cancel="cancelCustomProvider"
+      v-model:open="editApiKeyModal.visible"
+      title="配置 API Key"
+      @ok="saveApiKey"
+      @cancel="editApiKeyModal.visible = false"
+      :confirmLoading="editApiKeyModal.loading"
       :okText="'保存'"
       :cancelText="'取消'"
-      :ok-type="'primary'"
-      :width="600"
-      :confirmLoading="customProviderModal.loading"
     >
-      <a-form
-        ref="customProviderForm"
-        :model="customProviderModal.data"
-        :rules="customProviderRules"
-        layout="vertical"
-      >
-        <a-form-item label="供应商ID" name="providerId" v-if="!customProviderModal.isEdit">
-          <a-input
-            v-model:value="customProviderModal.data.providerId"
-            placeholder="请输入唯一的供应商标识符（如：my-provider）"
-            :disabled="customProviderModal.isEdit"
-          />
-        </a-form-item>
-
-        <a-form-item label="供应商名称" name="name">
-          <a-input
-            v-model:value="customProviderModal.data.name"
-            placeholder="请输入供应商显示名称"
-          />
-        </a-form-item>
-
-        <a-form-item label="API地址" name="base_url">
-          <a-input
-            v-model:value="customProviderModal.data.base_url"
-            placeholder="请输入API基础地址（如：https://api.example.com/v1）"
-          />
-        </a-form-item>
-
-        <a-form-item label="默认模型" name="default">
-          <a-input
-            v-model:value="customProviderModal.data.default"
-            placeholder="请输入默认模型名称"
-          />
-        </a-form-item>
-
-        <a-form-item label="API密钥" name="env">
-          <a-input
-            v-model:value="customProviderModal.data.env"
-            placeholder="请输入API密钥或环境变量名（如：MY_API_KEY）"
-          />
-          <div class="form-help-text">
-            支持直接输入API密钥，或使用环境变量名（如：MY_API_KEY），如无密钥填写"无"。
+      <a-form layout="vertical">
+        <a-form-item label="API Key">
+          <a-input-password v-model:value="editApiKeyModal.apiKey" placeholder="输入 API Key" allow-clear />
+          <div class="form-help-text" style="margin-top: 8px; font-size: 12px; color: var(--gray-500);">
+            为空则默认使用服务端环境变量中的配置
           </div>
-        </a-form-item>
-
-        <a-form-item label="支持的模型" name="models">
-          <a-textarea
-            v-model:value="customProviderModal.data.modelsText"
-            placeholder="请输入支持的模型列表，每行一个模型"
-            :rows="4"
-          />
-          <div class="form-help-text">每行输入一个模型名称，例如：gpt-5</div>
-        </a-form-item>
-
-        <a-form-item label="文档地址" name="url">
-          <a-input
-            v-model:value="customProviderModal.data.url"
-            placeholder="请输入供应商文档地址（可选）"
-          />
         </a-form-item>
       </a-form>
     </a-modal>
@@ -411,888 +277,877 @@
 </template>
 
 <script setup>
-import { computed, reactive, watch, h, ref } from 'vue'
+import { computed, reactive, ref, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import {
   CircleHelp,
   Settings,
-  LoaderCircle,
-  Search,
-  Plus,
-  Pencil,
+  PlugZap,
+  ChevronUp,
+  ChevronDown,
   Trash2,
-  PlugZap
+  Plus
 } from 'lucide-vue-next'
 import { useConfigStore } from '@/stores/config'
 import { modelIcons } from '@/utils/modelIcon'
 import { agentApi } from '@/apis/agent_api'
 import { customProviderApi, chatModelApi } from '@/apis/system_api'
+import ModelSelectorComponent from '@/components/ModelSelectorComponent.vue'
+import EmbeddingModelSelector from '@/components/EmbeddingModelSelector.vue'
 
 const configStore = useConfigStore()
 
-// 计算属性
-const modelNames = computed(() => configStore.config?.model_names)
-const modelStatus = computed(() => configStore.config?.model_provider_status)
+// 暴露方法给父组件
+defineExpose({
+  openAddModelModal: () => {
+    openAddModelModal()
+  }
+})
 
-// 自定义供应商计算属性
+// 默认模型变化处理
+const handleDefaultModelChange = async (key, value) => {
+  try {
+    await configStore.setConfigValue(key, value)
+    message.success('默认模型设置成功')
+  } catch (err) {
+    message.error('默认模型设置失败')
+  }
+}
+
+// Reranker 选项
+const rerankerChoices = computed(() => {
+  const models = Object.keys(configStore?.config?.reranker_names || {}) || []
+  const providerStatus = configStore?.config?.model_provider_status || {}
+  const modelNames = configStore?.config?.model_names || {}
+  
+  return models.filter(modelName => {
+    const provider = modelName.split('/')[0]
+    const mId = modelName.substring(provider.length + 1)
+    return providerStatus[provider] === true && modelNames[provider]?.models?.includes(mId)
+  })
+})
+
+const activeTagFilters = reactive({})
+
+const setActiveTagFilter = (providerId, tag) => {
+  if (activeTagFilters[providerId] === tag) {
+    activeTagFilters[providerId] = null // click again to clear
+  } else {
+    activeTagFilters[providerId] = tag
+  }
+}
+
+// 核心数据源
+const modelNames = computed(() => configStore.config?.model_names || {})
+const modelStatus = computed(() => configStore.config?.model_provider_status || {})
+const embedModelNames = computed(() => configStore.config?.embed_model_names || {})
+const rerankModelNames = computed(() => configStore.config?.reranker_names || {})
+
+// 自定义供应商
 const customProviders = computed(() => {
-  const providers = configStore.config?.model_names || {}
-  return Object.fromEntries(Object.entries(providers).filter(([, value]) => value.custom === true))
+  return Object.fromEntries(Object.entries(modelNames.value).filter(([, value]) => value.custom === true))
 })
 
-// 提供商配置相关状态
-const providerConfig = reactive({
-  visible: false,
-  provider: '',
-  providerName: '',
-  models: [],
-  allModels: [], // 所有可用的模型
-  selectedModels: [], // 用户选择的模型
-  defaultModel: '',
-  apiKey: '',
-  setAsSystemDefault: false,
-  loading: false,
-  searchQuery: ''
-})
-
-// 筛选 modelStatus 中为真的key
+// 已配置的内置供应商 keys
 const modelKeys = computed(() => {
-  return Object.keys(modelStatus.value || {}).filter(
+  return Object.keys(modelStatus.value).filter(
     (key) => modelStatus.value[key] && !customProviders.value[key]
   )
 })
 
-// 筛选 modelStatus 中为假的key
+// 未配置的内置供应商 keys
 const notModelKeys = computed(() => {
-  return Object.keys(modelStatus.value || {}).filter((key) => !modelStatus.value[key])
+  return Object.keys(modelStatus.value).filter((key) => !modelStatus.value[key])
 })
 
-// 模型展开状态管理
-const expandedModels = reactive({})
-
-// 监听 modelKeys 变化，确保新添加的模型也是默认展开状态
-watch(
-  modelKeys,
-  (newKeys) => {
-    newKeys.forEach((key) => {
-      if (expandedModels[key] === undefined) {
-        expandedModels[key] = true
-      }
+// 显示在"添加了的模型"中的列表
+const displayProviders = computed(() => {
+  const providerMap = new Map()
+  
+  // Custom providers (Chat)
+  Object.entries(customProviders.value).forEach(([id, provider]) => {
+    providerMap.set(id, {
+      id,
+      name: provider.name || id,
+      isCustom: true,
+      icon: modelIcons.default,
+      apiKey: provider.env,
+      baseUrl: provider.base_url,
+      tags: new Set(['LLM']),
+      enabledModels: provider.models || [],
+      raw: provider,
+      staticModels: []
     })
-  },
-  { immediate: true }
-)
+  })
+  
+  // Built-in configured providers (Chat)
+  modelKeys.value.forEach(id => {
+    const info = modelNames.value[id]
+    if (!info) return
+    providerMap.set(id, {
+      id,
+      name: info.name,
+      isCustom: false,
+      icon: modelIcons[id] || modelIcons.default,
+      apiKey: info.api_key || '',
+      tags: new Set(['LLM']),
+      enabledModels: info.models || [],
+      raw: info,
+      staticModels: []
+    })
+  })
 
-// 切换展开状态
-const toggleExpand = (item) => {
-  expandedModels[item] = !expandedModels[item]
-}
+  // Add Embedding models
+  Object.entries(embedModelNames.value).forEach(([key, info]) => {
+    const parts = key.split('/')
+    let providerId = parts[0]
+    
+    // Only add if the provider is actually configured/enabled
+    if (modelStatus.value[providerId] === true || customProviders.value[providerId]) {
+      if (!providerMap.has(providerId)) {
+        providerMap.set(providerId, {
+          id: providerId,
+          name: providerId, // fallback name
+          isCustom: false,
+          icon: modelIcons[providerId] || modelIcons.default,
+          apiKey: info.api_key || '',
+          tags: new Set(),
+          enabledModels: [],
+          raw: { name: providerId },
+          staticModels: []
+        })
+      }
+      const provider = providerMap.get(providerId)
+      provider.tags.add('Embedding')
+      provider.staticModels.push({ id: key.substring(providerId.length + 1), type: 'Embedding', name: info.name, originalId: key })
+    }
+  })
 
-// 处理模型选择
-const handleModelSelect = (modelId, checked) => {
-  const selectedModels = providerConfig.selectedModels
-  const index = selectedModels.indexOf(modelId)
+  // Add Rerank models
+  Object.entries(rerankModelNames.value).forEach(([key, info]) => {
+    const parts = key.split('/')
+    let providerId = parts[0]
+    
+    // Only add if the provider is actually configured/enabled
+    if (modelStatus.value[providerId] === true || customProviders.value[providerId]) {
+      if (!providerMap.has(providerId)) {
+        providerMap.set(providerId, {
+          id: providerId,
+          name: providerId,
+          isCustom: false,
+          icon: modelIcons[providerId] || modelIcons.default,
+          apiKey: info.api_key || '',
+          tags: new Set(),
+          enabledModels: [],
+          raw: { name: providerId },
+          staticModels: []
+        })
+      }
+      const provider = providerMap.get(providerId)
+      provider.tags.add('Rerank')
+      provider.staticModels.push({ id: key.substring(providerId.length + 1), type: 'Rerank', name: info.name, originalId: key })
+    }
+  })
+  
+  return Array.from(providerMap.values()).map(p => {
+    // dynamically add tags from fetched models if available
+    const models = providerAllModels[p.id] || []
+    models.forEach(m => {
+      if (m.type) p.tags.add(m.type)
+    })
+    
+    p.tags = Array.from(p.tags)
+    return p
+  })
+})
 
-  if (checked && index === -1) {
-    selectedModels.push(modelId)
-  } else if (!checked && index > -1) {
-    selectedModels.splice(index, 1)
+// UI 状态
+const expandedProviders = reactive({})
+const providerAllModels = reactive({})
+const providerModelsLoading = reactive({})
+
+// 切换展开收起
+const toggleProviderExpand = async (providerId, isCustom) => {
+  if (expandedProviders[providerId]) {
+    expandedProviders[providerId] = false
+    return
   }
+  
+  expandedProviders[providerId] = true
+  
+  const p = displayProviders.value.find(p => p.id === providerId)
+  let staticModels = p ? p.staticModels : []
 
-  if (!providerConfig.selectedModels.includes(providerConfig.defaultModel)) {
-    providerConfig.defaultModel = providerConfig.selectedModels[0] || ''
+  if (isCustom) {
+    // 对于自定义，所有的LLM模型都在 models 里
+    const llms = (customProviders.value[providerId]?.models || []).map(id => ({ id, type: 'LLM' }))
+    const uniqueModelsMap = new Map();
+    llms.forEach(m => uniqueModelsMap.set(m.id, m));
+    staticModels.forEach(m => uniqueModelsMap.set(m.id, m));
+    providerAllModels[providerId] = Array.from(uniqueModelsMap.values());
+    return
   }
-}
-
-// 打开提供商配置
-const openProviderConfig = (provider) => {
-  providerConfig.provider = provider
-  providerConfig.providerName = modelNames.value[provider].name
-  providerConfig.allModels = []
-  providerConfig.visible = true
-  providerConfig.loading = true
-  providerConfig.searchQuery = '' // 重置搜索关键词
-
-  const providerInfo = modelNames.value[provider] || {}
-
-  // 获取当前选择的模型作为初始选中值
-  const currentModels = providerInfo.models || []
-  providerConfig.selectedModels = [...currentModels]
-  providerConfig.defaultModel = providerInfo.default || currentModels[0] || ''
-  providerConfig.apiKey = providerInfo.api_key || ''
-  providerConfig.setAsSystemDefault = configStore.config?.default_model?.startsWith(`${provider}/`) || false
-
-  // 获取所有可用模型
-  fetchProviderModels(provider)
-}
-
-// 获取模型提供商的模型列表
-const fetchProviderModels = (provider) => {
-  providerConfig.loading = true
-  agentApi
-    .getProviderModels(provider)
-    .then((data) => {
-      console.log(`${provider} 模型列表:`, data)
-
-      // 处理各种可能的API返回格式
+  
+  // 获取内置供应商的全部模型
+  if (!providerAllModels[providerId] || providerAllModels[providerId].length === staticModels.length) {
+    providerModelsLoading[providerId] = true
+    try {
+      const res = await agentApi.getProviderModels(providerId)
       let modelsList = []
+      if (res.data && Array.isArray(res.data)) modelsList = res.data
+      else if (res.models && Array.isArray(res.models)) modelsList = res.models.map(m => typeof m === 'string' ? { id: m } : m)
+      else if (res.models && res.models.data && Array.isArray(res.models.data)) modelsList = res.models.data
+      
+      const parsedModels = modelsList.map(m => {
+        let mId = m.id || m;
+        let mName = m.name || mId;
+        let mType = 'LLM';
 
-      // 情况1: { data: [...] }
-      if (data.data && Array.isArray(data.data)) {
-        modelsList = data.data
-      }
-      // 情况2: { models: [...] } (字符串数组)
-      else if (data.models && Array.isArray(data.models)) {
-        modelsList = data.models.map((model) => (typeof model === 'string' ? { id: model } : model))
-      }
-      // 情况3: { models: { data: [...] } }
-      else if (data.models && data.models.data && Array.isArray(data.models.data)) {
-        modelsList = data.models.data
-      }
-
-      console.log('处理后的模型列表:', modelsList)
-      providerConfig.allModels = modelsList
-      providerConfig.loading = false
-    })
-    .catch((error) => {
-      console.error(`获取${provider}模型列表失败:`, error)
-      message.error({ content: `获取${modelNames.value[provider].name}模型列表失败`, duration: 2 })
-      providerConfig.loading = false
-    })
-}
-
-// 保存提供商配置
-const saveProviderConfig = async () => {
-  if (!providerConfig.selectedModels.length) {
-    message.error('请至少保留一个模型')
-    return
-  }
-
-  if (!providerConfig.defaultModel || !providerConfig.selectedModels.includes(providerConfig.defaultModel)) {
-    message.error('请设置有效的供应商默认模型')
-    return
-  }
-
-  message.loading({ content: '保存配置中...', key: 'save-config', duration: 0 })
-
-  try {
-    await chatModelApi.updateProviderSettings(providerConfig.provider, {
-      models: providerConfig.selectedModels,
-      default_model: providerConfig.defaultModel,
-      api_key: providerConfig.apiKey,
-      set_as_system_default: providerConfig.setAsSystemDefault
-    })
-
-    message.success({ content: '模型配置已保存!', key: 'save-config', duration: 2 })
-
-    // 关闭弹窗
-    providerConfig.visible = false
-
-    // 刷新配置
-    await configStore.refreshConfig()
-  } catch (error) {
-    console.error('保存配置失败:', error)
-    const detail = error?.response?.data?.detail || error.message
-    message.error({ content: '保存配置失败: ' + detail, key: 'save-config', duration: 2 })
-  }
-}
-
-// 取消提供商配置
-const cancelProviderConfig = () => {
-  providerConfig.visible = false
-}
-
-// 计算筛选后的模型列表
-const filteredModels = computed(() => {
-  const allModels = providerConfig.allModels || []
-  const searchQuery = providerConfig.searchQuery.toLowerCase()
-  return allModels.filter((model) => model.id.toLowerCase().includes(searchQuery))
-})
-
-// 计算不支持/已失效的模型
-const unsupportedModels = computed(() => {
-  if (providerConfig.allModels.length === 0) return []
-  const availableIds = new Set(providerConfig.allModels.map((m) => m.id))
-  return providerConfig.selectedModels.filter((id) => !availableIds.has(id))
-})
-
-// 手动管理相关
-const manualModelInput = ref('')
-
-// 添加手动输入的模型
-const addManualModel = () => {
-  const val = manualModelInput.value.trim()
-  if (!val) return
-
-  if (providerConfig.selectedModels.includes(val)) {
-    message.warning('该模型已存在')
-    return
-  }
-
-  providerConfig.selectedModels.push(val)
-  if (!providerConfig.defaultModel) {
-    providerConfig.defaultModel = val
-  }
-  manualModelInput.value = ''
-  message.success('添加成功')
-}
-
-// 移除模型
-const removeModel = (modelId) => {
-  const idx = providerConfig.selectedModels.indexOf(modelId)
-  if (idx > -1) {
-    providerConfig.selectedModels.splice(idx, 1)
-  }
-  if (!providerConfig.selectedModels.includes(providerConfig.defaultModel)) {
-    providerConfig.defaultModel = providerConfig.selectedModels[0] || ''
-  }
-}
-
-// 移除所有不支持的模型
-const removeAllUnsupported = () => {
-  const toRemove = unsupportedModels.value
-  providerConfig.selectedModels = providerConfig.selectedModels.filter(
-    (id) => !toRemove.includes(id)
-  )
-  message.success(`已移除 ${toRemove.length} 个失效模型`)
-}
-
-// 自定义供应商管理
-const customProviderForm = ref()
-const customProviderModal = reactive({
-  visible: false,
-  isEdit: false,
-  loading: false,
-  data: {
-    providerId: '',
-    name: '',
-    base_url: '',
-    default: '',
-    env: '',
-    modelsText: '',
-    models: [],
-    url: ''
-  }
-})
-
-// 自定义供应商表单验证规则
-const customProviderRules = {
-  providerId: [
-    { required: true, message: '请输入供应商ID', trigger: 'blur' },
-    {
-      pattern: /^[a-zA-Z0-9_-]+$/,
-      message: '供应商ID只能包含字母、数字、下划线和横线',
-      trigger: 'blur'
-    },
-    {
-      validator: (rule, value) => {
-        if (!value) return Promise.resolve()
-        // 检查是否与现有供应商ID重复
-        if (modelNames.value && modelNames.value[value]) {
-          return Promise.reject('供应商ID已存在，请使用其他ID')
+        if (m.type) {
+          if (m.type === 'text-to-speech') mType = 'TTS';
+          else if (m.type === 'speech-to-text') mType = 'ASR';
+          else if (m.type === 'vlm' || m.type === 'image' || m.type === 'multimodal') mType = 'VLM';
+          else if (m.type === 'embedding' || m.type === 'embeddings') mType = 'Embedding';
+          else if (m.type === 'rerank') mType = 'Rerank';
+        } 
+        
+        if (mType === 'LLM') {
+          // Infer from name or ID
+          const idLower = mId.toLowerCase();
+          
+          if (idLower.includes('tts') || idLower.includes('text-to-speech') || idLower.includes('speech') || idLower.includes('sambert') || idLower.includes('cosyvoice')) mType = 'TTS';
+          else if (idLower.includes('asr') || idLower.includes('speech-to-text') || idLower.includes('recogni') || idLower.includes('sensevoice') || idLower.includes('paraformer') || idLower.includes('whisper')) mType = 'ASR';
+          else if (idLower.includes('vlm') || idLower.includes('vision') || idLower.includes('vl-') || idLower.includes('-vl') || idLower.includes('qwen-vl') || idLower.includes('qwen-omni') || idLower.includes('qwen-audio') || idLower.includes('gpt-4o') || idLower.includes('gpt-4-turbo') || idLower.includes('claude-3-5') || idLower.includes('claude-3-opus') || idLower.includes('claude-3-sonnet') || idLower.includes('claude-3-haiku') || idLower.includes('gemini-1.5') || idLower.includes('gemini-2.0') || idLower.includes('step-1v') || idLower.includes('moonshot-v1-8k-vision')) mType = 'VLM';
+          else if (idLower.includes('embed') || idLower.includes('bge-') || idLower.includes('text-embedding')) mType = 'Embedding';
+          else if (idLower.includes('rerank')) mType = 'Rerank';
+          else if (idLower.includes('image') || idLower.includes('dall-e') || idLower.includes('stable-diffusion') || idLower.includes('wanx') || idLower.includes('midjourney')) mType = 'Image';
         }
-        return Promise.resolve()
-      },
-      trigger: 'blur'
+
+        return { id: mId, name: mName, type: mType, original: m };
+      });
+
+      const uniqueModelsMap = new Map();
+      parsedModels.forEach(m => uniqueModelsMap.set(m.id, m));
+      staticModels.forEach(m => uniqueModelsMap.set(m.id, m));
+      providerAllModels[providerId] = Array.from(uniqueModelsMap.values());
+    } catch (err) {
+      console.error('Fetch models error', err)
+      // 回退使用已启用的模型
+      const llms = (modelNames.value[providerId]?.models || []).map(id => ({ id, type: 'LLM' }))
+      const uniqueModelsMap = new Map();
+      llms.forEach(m => uniqueModelsMap.set(m.id, m));
+      staticModels.forEach(m => uniqueModelsMap.set(m.id, m));
+      providerAllModels[providerId] = Array.from(uniqueModelsMap.values());
+    } finally {
+      providerModelsLoading[providerId] = false
     }
-  ],
-  name: [{ required: true, message: '请输入供应商名称', trigger: 'blur' }],
-  base_url: [
-    { required: true, message: '请输入API地址', trigger: 'blur' },
-    { type: 'url', message: '请输入有效的URL地址', trigger: 'blur' }
-  ],
-  default: [{ required: true, message: '请输入默认模型', trigger: 'blur' }],
-  env: [{ required: true, message: '请输入API密钥或环境变量', trigger: 'blur' }]
-}
-
-// 打开添加自定义供应商弹窗
-const openAddCustomProviderModal = () => {
-  customProviderModal.visible = true
-  customProviderModal.isEdit = false
-  resetCustomProviderForm()
-}
-
-// 打开编辑自定义供应商弹窗
-const openEditCustomProviderModal = (providerId, provider) => {
-  customProviderModal.visible = true
-  customProviderModal.isEdit = true
-
-  // 填充表单数据
-  customProviderModal.data.providerId = providerId
-  customProviderModal.data.name = provider.name
-  customProviderModal.data.base_url = provider.base_url
-  customProviderModal.data.default = provider.default
-  customProviderModal.data.env = provider.env
-  customProviderModal.data.models = provider.models || []
-  customProviderModal.data.modelsText = (provider.models || []).join('\n')
-  customProviderModal.data.url = provider.url || ''
-}
-
-// 重置自定义供应商表单
-const resetCustomProviderForm = () => {
-  customProviderModal.data = {
-    providerId: '',
-    name: '',
-    base_url: '',
-    default: '',
-    env: '',
-    modelsText: '',
-    models: [],
-    url: ''
   }
-  customProviderForm.value?.resetFields()
 }
 
-// 保存自定义供应商
-const saveCustomProvider = async () => {
+// Filter models by tag
+const filteredProviderModels = (providerId) => {
+  const models = providerAllModels[providerId] || []
+  const activeTag = activeTagFilters[providerId]
+  if (!activeTag) return models
+  return models.filter(m => m.type === activeTag)
+}
+
+// 可用的内置供应商（下拉框用）
+const availableBuiltinProviders = computed(() => {
+  return notModelKeys.value.map(id => {
+    const info = modelNames.value[id] || {}
+    return {
+      id,
+      name: info.name || id,
+      icon: modelIcons[id] || modelIcons.default
+    }
+  })
+})
+
+// 添加模型弹窗
+const addModelModal = reactive({
+  visible: false,
+  loading: false,
+  testing: false,
+  form: {
+    providerType: 'custom',
+    modelName: '',
+    baseUrl: '',
+    apiKey: ''
+  }
+})
+
+const openAddModelModal = () => {
+  addModelModal.form = {
+    providerType: 'custom',
+    modelName: '',
+    baseUrl: '',
+    apiKey: ''
+  }
+  addModelModal.visible = true
+}
+
+const onProviderTypeChange = () => {
+  // 如果切换类型，清理表单
+  addModelModal.form.apiKey = ''
+  if (addModelModal.form.providerType !== 'custom') {
+    addModelModal.form.modelName = ''
+    addModelModal.form.baseUrl = ''
+  }
+}
+
+const canTestInModal = computed(() => {
+  if (addModelModal.form.providerType === 'custom') {
+    return addModelModal.form.modelName && addModelModal.form.baseUrl
+  }
+  return true // builtin allows testing just with api key
+})
+
+const testConnectionInModal = async () => {
+  addModelModal.testing = true
   try {
-    await customProviderForm.value.validate()
-    customProviderModal.loading = true
-
-    // 处理模型列表
-    const models = customProviderModal.data.modelsText
-      .split('\n')
-      .map((model) => model.trim())
-      .filter((model) => model.length > 0)
-
-    // 校验默认模型必须在支持的模型列表中
-    if (models.length > 0 && !models.includes(customProviderModal.data.default)) {
-      message.error(`默认模型 "${customProviderModal.data.default}" 不在支持的模型列表中`)
-      customProviderModal.loading = false
-      return
-    }
-
-    const providerData = {
-      name: customProviderModal.data.name,
-      base_url: customProviderModal.data.base_url,
-      default: customProviderModal.data.default,
-      env: customProviderModal.data.env,
-      models: models,
-      url: customProviderModal.data.url,
-      custom: true
-    }
-
-    if (customProviderModal.isEdit) {
-      await customProviderApi.updateCustomProvider(
-        customProviderModal.data.providerId,
-        providerData
+    if (addModelModal.form.providerType === 'custom') {
+      const models = addModelModal.form.modelName.split(',').map(m => m.trim()).filter(Boolean)
+      const res = await customProviderApi.testCustomProvider(
+        'custom-test', 
+        models[0], 
+        addModelModal.form.apiKey, 
+        addModelModal.form.baseUrl
       )
-      message.success('自定义供应商更新成功')
+      if (res.status?.status === 'available') {
+        message.success('连接测试成功')
+        return true
+      } else {
+        message.error(`连接测试失败: ${res.status?.message || res.message || '未知错误'}`)
+        return false
+      }
     } else {
-      await customProviderApi.addCustomProvider(customProviderModal.data.providerId, providerData)
-      message.success(`自定义供应商 ${customProviderModal.data.providerId} 添加成功`)
+      const res = await customProviderApi.testBuiltinProvider(
+        addModelModal.form.providerType,
+        addModelModal.form.apiKey
+      )
+      if (res.status?.status === 'available' || res.message === '测试完成') {
+        message.success('连接测试成功')
+        return true
+      } else {
+        message.error(`连接测试失败: ${res.message || '未知错误'}`)
+        return false
+      }
+    }
+  } catch (err) {
+    message.error(`测试失败: ${err.response?.data?.detail || err.response?.data?.message || err.message}`)
+    return false
+  } finally {
+    addModelModal.testing = false
+  }
+}
+
+// 保存新模型
+const saveNewModel = async () => {
+  if (addModelModal.form.providerType === 'custom') {
+    if (!addModelModal.form.modelName || !addModelModal.form.baseUrl) {
+      message.error('请填写必填项')
+      return
+    }
+    const models = addModelModal.form.modelName.split(',').map(m => m.trim()).filter(Boolean)
+    if (!models.length) {
+      message.error('请输入有效的模型名称')
+      return
+    }
+    
+    // 强制测试校验
+    const isSuccess = await testConnectionInModal()
+    if (!isSuccess) return
+    
+    addModelModal.loading = true
+    try {
+      const providerId = `custom-${Date.now()}`
+      const providerData = {
+        name: models[0], // 用第一个模型名做供应商名称
+        base_url: addModelModal.form.baseUrl,
+        default: models[0],
+        env: addModelModal.form.apiKey || 'none',
+        models: models,
+        url: '',
+        custom: true
+      }
+      await customProviderApi.addCustomProvider(providerId, providerData)
+      message.success('添加成功')
+      addModelModal.visible = false
+      await configStore.refreshConfig()
+    } catch (err) {
+      message.error('添加失败: ' + (err.response?.data?.detail || err.message))
+    } finally {
+      addModelModal.loading = false
+    }
+  } else {
+    // 强制测试校验
+    const isSuccess = await testConnectionInModal()
+    if (!isSuccess) return
+
+    // 添加内置系统供应商
+    addModelModal.loading = true
+    try {
+      const providerId = addModelModal.form.providerType
+      const res = await agentApi.getProviderModels(providerId).catch(() => ({ data: [] }))
+      
+      let modelsList = []
+      if (res.data && Array.isArray(res.data)) modelsList = res.data
+      else if (res.models && Array.isArray(res.models)) modelsList = res.models.map(m => typeof m === 'string' ? { id: m } : m)
+      else if (res.models && res.models.data && Array.isArray(res.models.data)) modelsList = res.models.data
+      
+      let modelIds = modelsList.map(m => m.id || m)
+      
+      if (!modelIds.length) {
+        modelIds = [...(modelNames.value[providerId]?.models || [])]
+      }
+      
+      if (!modelIds.length) {
+        message.error('无法获取该服务商的模型列表，请检查网络或确认配置')
+        addModelModal.loading = false
+        return
+      }
+      
+      await chatModelApi.updateProviderSettings(providerId, {
+        models: modelIds, // 启用所有支持的模型
+        default_model: modelIds[0] || '',
+        api_key: addModelModal.form.apiKey || ''
+      })
+      message.success('添加成功')
+      addModelModal.visible = false
+      await configStore.refreshConfig()
+    } catch (err) {
+      message.error('添加失败: ' + (err.response?.data?.detail || err.message))
+    } finally {
+      addModelModal.loading = false
+    }
+  }
+}
+
+// API Key 配置弹窗
+const editApiKeyModal = reactive({
+  visible: false,
+  loading: false,
+  providerId: '',
+  isCustom: false,
+  apiKey: '',
+  raw: null
+})
+
+const openEditApiKey = (provider) => {
+  editApiKeyModal.providerId = provider.id
+  editApiKeyModal.isCustom = provider.isCustom
+  editApiKeyModal.apiKey = provider.apiKey || ''
+  editApiKeyModal.raw = provider.raw
+  editApiKeyModal.visible = true
+}
+
+const saveApiKey = async () => {
+  editApiKeyModal.loading = true
+  try {
+    let isSuccess = false
+    if (editApiKeyModal.isCustom) {
+      const models = editApiKeyModal.raw.models || [editApiKeyModal.raw.default]
+      const res = await customProviderApi.testCustomProvider(
+        editApiKeyModal.providerId,
+        models[0],
+        editApiKeyModal.apiKey,
+        editApiKeyModal.raw.base_url
+      )
+      isSuccess = res.status?.status === 'available'
+      if (!isSuccess) message.error(`连接测试失败: ${res.status?.message || res.message || '未知错误'}`)
+    } else {
+      const models = editApiKeyModal.raw.models || [editApiKeyModal.raw.default]
+      const res = await customProviderApi.testBuiltinProvider(
+        editApiKeyModal.providerId,
+        editApiKeyModal.apiKey,
+        models[0]
+      )
+      isSuccess = res.status?.status === 'available' || res.message === '测试完成'
+      if (!isSuccess) message.error(`连接测试失败: ${res.message || '未知错误'}`)
     }
 
-    // 关闭弹窗并刷新配置
-    customProviderModal.visible = false
-    await configStore.refreshConfig()
-  } catch (error) {
-    if (error.errorFields) {
-      // 表单验证错误
+    if (!isSuccess) {
+      editApiKeyModal.loading = false
       return
     }
 
-    // 处理API错误响应
-    let errorMessage = '未知错误'
-    if (error.response?.data?.detail) {
-      errorMessage = error.response.data.detail
-    } else if (error.message) {
-      errorMessage = error.message
-    } else if (typeof error === 'string') {
-      errorMessage = error
-    }
-
-    message.error(`操作失败: ${errorMessage}`)
-  } finally {
-    customProviderModal.loading = false
-  }
-}
-
-// 取消自定义供应商操作
-const cancelCustomProvider = () => {
-  customProviderModal.visible = false
-  resetCustomProviderForm()
-}
-
-// 删除自定义供应商
-const deleteCustomProvider = async (providerId) => {
-  try {
-    await customProviderApi.deleteCustomProvider(providerId)
-    message.success('自定义供应商删除成功')
-    await configStore.refreshConfig()
-  } catch (error) {
-    message.error(`删除失败: ${error.message || error.response?.data?.detail || '未知错误'}`)
-  }
-}
-
-// 测试自定义供应商连接
-const testCustomProvider = async (providerId, modelName) => {
-  try {
-    message.loading({ content: '正在测试连接...', key: 'test-connection', duration: 0 })
-
-    const result = await customProviderApi.testCustomProvider(providerId, modelName)
-
-    if (result.status?.status === 'available') {
-      message.success({ content: '连接测试成功', key: 'test-connection', duration: 2 })
+    if (editApiKeyModal.isCustom) {
+      await customProviderApi.updateCustomProvider(editApiKeyModal.providerId, {
+        ...editApiKeyModal.raw,
+        env: editApiKeyModal.apiKey || 'none'
+      })
     } else {
-      message.error({
-        content: `连接测试失败: ${result.status?.message || '未知错误'}`,
-        key: 'test-connection',
-        duration: 3
+      await chatModelApi.updateProviderSettings(editApiKeyModal.providerId, {
+        models: editApiKeyModal.raw.models || [],
+        default_model: editApiKeyModal.raw.default || '',
+        api_key: editApiKeyModal.apiKey
       })
     }
-  } catch (error) {
-    message.error({
-      content: `测试失败: ${error.message || error.response?.data?.detail || '未知错误'}`,
-      key: 'test-connection',
-      duration: 3
-    })
+    message.success('API Key 已更新')
+    editApiKeyModal.visible = false
+    await configStore.refreshConfig()
+  } catch (err) {
+    message.error(`更新或测试失败: ${err.response?.data?.detail || err.response?.data?.message || err.message}`)
+  } finally {
+    editApiKeyModal.loading = false
+  }
+}
+
+// 切换模型启用状态
+const toggleModelEnable = async (providerId, modelId, checked, isCustom) => {
+  const providerInfo = displayProviders.value.find(p => p.id === providerId)
+  if (!providerInfo) return
+  
+  let newModels = [...providerInfo.enabledModels]
+  if (checked) {
+    if (!newModels.includes(modelId)) newModels.push(modelId)
+  } else {
+    newModels = newModels.filter(m => m !== modelId)
+  }
+  
+  try {
+    if (isCustom) {
+      await customProviderApi.updateCustomProvider(providerId, {
+        ...providerInfo.raw,
+        models: newModels,
+        default: newModels.includes(providerInfo.raw.default) ? providerInfo.raw.default : (newModels[0] || '')
+      })
+    } else {
+      await chatModelApi.updateProviderSettings(providerId, {
+        models: newModels,
+        default_model: newModels.includes(providerInfo.raw.default) ? providerInfo.raw.default : (newModels[0] || ''),
+        api_key: providerInfo.raw.api_key || ''
+      })
+    }
+    await configStore.refreshConfig()
+    // 强制更新 enabledModels，这样 UI 响应更快
+    providerInfo.enabledModels = newModels
+  } catch (err) {
+    message.error('更新状态失败')
+  }
+}
+
+// 测试提供商连接
+const testProviderConnection = async (provider) => {
+  message.loading({ content: '正在测试连接...', key: 'test-conn' })
+  try {
+    if (provider.isCustom) {
+      const result = await customProviderApi.testCustomProvider(provider.id, provider.enabledModels[0] || provider.raw.default)
+      if (result.status?.status === 'available') {
+        message.success({ content: '连接测试成功', key: 'test-conn', duration: 2 })
+      } else {
+        message.error({ content: `连接测试失败: ${result.status?.message || '未知错误'}`, key: 'test-conn', duration: 3 })
+      }
+    } else {
+      // 如果内置不支持单点测试，可以做个通用请求
+      await agentApi.getProviderModels(provider.id)
+      message.success({ content: '连接测试成功', key: 'test-conn', duration: 2 })
+    }
+  } catch (err) {
+    message.error({ content: `测试失败: ${err.message || err.response?.data?.detail || '未知错误'}`, key: 'test-conn', duration: 3 })
+  }
+}
+
+// 删除供应商
+const deleteProvider = async (provider) => {
+  try {
+    if (provider.isCustom) {
+      await customProviderApi.deleteCustomProvider(provider.id)
+    } else {
+      await chatModelApi.updateProviderSettings(provider.id, {
+        models: [],
+        default_model: '',
+        api_key: ''
+      })
+    }
+    message.success('删除成功')
+    expandedProviders[provider.id] = false
+    await configStore.refreshConfig()
+  } catch (err) {
+    message.error('删除失败')
   }
 }
 </script>
 
 <style lang="less" scoped>
-.custom-providers-section {
-  margin-bottom: 24px;
-  .custom-provider-card {
-    border: 1px solid var(--gray-200);
-    background: var(--gray-0);
-    border-radius: 8px;
-    margin-bottom: 12px;
-    overflow: hidden;
-    box-shadow: 0 1px 3px var(--shadow-1);
+.default-models-section {
+  margin-bottom: 32px;
 
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 12px;
-      background: var(--gray-25);
-      border-bottom: 1px solid var(--gray-200);
-
-      .provider-info {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-
-        h4 {
-          margin: 0;
-          font-weight: 500;
-          color: var(--gray-900);
-        }
-
-        .provider-id {
-          color: var(--gray-600);
-          padding: 2px 8px;
-          font-size: 12px;
-          font-weight: 500;
-        }
-      }
-
-      .provider-actions {
-        display: flex;
-        gap: 0px;
-      }
-    }
-
-    .card-content {
-      padding: 8px 12px;
-
-      .provider-details {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 12px 8px;
-
-        .detail-item {
-          display: flex;
-          flex-direction: column;
-
-          .label {
-            font-size: 12px;
-            color: var(--gray-600);
-            font-weight: 500;
-          }
-
-          .value {
-            font-size: 14px;
-            color: var(--gray-900);
-            word-break: break-all;
-          }
-        }
-      }
-    }
-  }
-
-  .empty-state {
-    text-align: center;
-    padding: 10px 20px;
-    background: var(--gray-25);
-    border-radius: 8px;
-    border: 1px dashed var(--gray-300);
-  }
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-
-  .section-subtitle {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--gray-900);
-  }
-}
-
-.builtin-providers-section {
   .section-header {
-    .providers-stats {
-      display: flex;
-      gap: 12px;
-      font-size: 13px;
-
-      .stats-item {
-        padding: 4px 8px;
-        border-radius: 12px;
-        font-size: 12px;
-
-        &.available {
-          background: var(--color-success-50);
-          color: var(--color-success-700);
-        }
-
-        &.unavailable {
-          background: var(--color-warning-50);
-          color: var(--color-warning-700);
-        }
-      }
-    }
-  }
-}
-
-// 表单帮助文本样式
-.form-help-text {
-  font-size: 12px;
-  color: var(--gray-600);
-  margin-top: 4px;
-  line-height: 1.4;
-}
-
-.model-provider-card {
-  border: 1px solid var(--gray-150);
-  background-color: var(--gray-0);
-  border-radius: 8px;
-  margin: 16px 0;
-  padding: 0;
-  overflow: hidden;
-
-  // 已配置provider的样式
-  &.configured-provider {
-    .model-icon {
-      filter: grayscale(0%);
-    }
+    margin-bottom: 24px;
   }
 
-  // 未配置provider的样式
-  &.unconfigured-provider {
-    .card-header {
-      background: var(--gray-25);
-
-      .model-name {
-        color: var(--gray-700);
-        font-weight: 500;
-      }
-
-      .model-icon {
-        filter: grayscale(100%);
-      }
-    }
-  }
-
-  .card-header {
+  .add-model-btn {
     display: flex;
     align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    padding: 6px 10px;
+    gap: 6px;
+    border-radius: 6px;
+    height: 36px;
+    padding: 0 16px;
+    font-weight: 500;
+  }
+
+  .section-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--gray-900);
+    margin-bottom: 8px;
+  }
+
+  .section-description {
+    color: var(--gray-500);
+    font-size: 14px;
+    margin: 0;
+  }
+
+  .default-models-card {
     background: var(--gray-0);
+    border: 1px solid var(--gray-150);
+    border-radius: 8px;
+    padding: 32px 48px;
+  }
 
-    .model-title-container {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
+  .default-model-form {
+    max-width: 800px;
+    margin: 0 auto;
 
-      .model-name {
-        margin: 0;
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--gray-900);
+    :deep(.ant-form-item) {
+      margin-bottom: 24px;
+      &:last-child {
+        margin-bottom: 0;
       }
     }
 
-    .model-url {
-      font-size: 12px;
-      width: fit-content;
-      color: var(--gray-500);
-      transition: color 0.2s ease;
-
-      &:hover {
-        color: var(--main-color);
-      }
-    }
-
-    .model-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 6px;
-      overflow: hidden;
-      filter: grayscale(100%);
-      flex-shrink: 0;
-      background-color: white;
-      // border: 1px solid var(--gray-200);
-
-      img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        padding: 4px;
-        border-radius: 8px;
-      }
-
-      &.available {
-        filter: grayscale(0%);
-      }
-    }
-
-    .expand-button,
-    .config-button {
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 4px 6px;
-      cursor: pointer;
-      color: var(--gray-800);
-      border-radius: 6px;
-      transition: all 0.2s ease;
-      font-size: 12px;
-
-      &:hover {
-        background-color: var(--gray-50);
+    :deep(.ant-form-item-label) {
+      label {
         color: var(--gray-700);
-      }
-    }
-
-    a {
-      text-decoration: none;
-      color: var(--gray-500);
-      font-size: 12px;
-      transition: all 0.2s ease;
-
-      &:hover {
-        color: var(--main-color);
-      }
-    }
-
-    .missing-keys {
-      margin-left: auto;
-      color: var(--gray-700);
-      font-size: 12px;
-      font-weight: 500;
-
-      & > span {
-        margin-left: 6px;
-        user-select: all;
-        background-color: var(--color-warning-50);
-        color: var(--color-warning-700);
-        padding: 3px 8px;
-        border-radius: 6px;
-        font-weight: 600;
-        font-size: 11px;
-        border: 1px solid var(--color-warning-100);
-      }
-    }
-  }
-
-  .card-body-wrapper {
-    max-height: 0;
-    overflow: hidden;
-    background: var(--gray-0);
-
-    &.expanded {
-      max-height: 800px;
-    }
-  }
-
-  .card-body {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 8px;
-    padding: 10px;
-    padding-top: 4px;
-
-    // 普通模型卡片样式
-    .card-models {
-      width: 100%;
-      border-radius: 6px;
-      border: 1px solid var(--gray-150);
-      padding: 8px 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      box-sizing: border-box;
-      background: var(--gray-0);
-      // min-height: 48px;
-
-      .model_name {
-        font-size: 14px;
         font-weight: 500;
-        color: var(--gray-900);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        line-height: 1.4;
+        font-size: 14px;
+      }
+    }
+
+    .custom-label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      
+      .required-asterisk {
+        color: var(--color-error-500);
+      }
+      
+      .help-icon {
+        color: var(--gray-400);
+        cursor: help;
+        transition: color 0.2s;
+        
+        &:hover {
+          color: var(--gray-600);
+        }
       }
     }
   }
 }
 
-.provider-auth-section,
-.provider-default-section {
-  margin-bottom: 12px;
+.providers-management-section {
+  .section-header {
+    margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 
-  .field-label {
-    font-size: 13px;
-    color: var(--gray-700);
-    margin-bottom: 6px;
-    font-weight: 500;
+    .section-title {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--gray-900);
+      margin: 0;
+    }
+  }
+
+  .added-models-list {
+    .model-provider-card {
+      background: var(--gray-0);
+      border: 1px solid var(--gray-150);
+      border-radius: 8px;
+      margin-bottom: 16px;
+      overflow: hidden;
+
+      .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 20px;
+        background: var(--gray-0);
+        cursor: pointer;
+        transition: background-color 0.2s;
+        
+        &:hover {
+          background-color: var(--gray-25);
+        }
+
+        .provider-info {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+
+          .provider-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            object-fit: contain;
+            background: #fff;
+            padding: 2px;
+            border: 1px solid var(--gray-100);
+          }
+
+          .provider-name {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--gray-900);
+          }
+        }
+
+        .provider-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+
+          .action-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--gray-700);
+            background: var(--gray-50);
+            border: 1px solid var(--gray-200);
+            border-radius: 6px;
+            height: 32px;
+            padding: 0 10px;
+            font-size: 13px;
+            transition: all 0.2s;
+
+            .action-text {
+              margin-left: 6px;
+            }
+
+            &:hover {
+              background: var(--gray-100);
+              color: var(--gray-900);
+              border-color: var(--gray-300);
+            }
+
+            &.delete-btn {
+              padding: 0 8px;
+              &:hover {
+                color: var(--color-error-600);
+                background: var(--color-error-50);
+                border-color: var(--color-error-200);
+              }
+            }
+          }
+        }
+      }
+
+      .card-body {
+        padding: 0 20px 20px;
+        border-top: 1px solid var(--gray-150);
+
+        .model-tags {
+          margin: 16px 0;
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          
+          .provider-tag {
+            background: var(--gray-100);
+            border: 1px solid transparent;
+            color: var(--gray-600);
+            border-radius: 4px;
+            padding: 4px 12px;
+            font-size: 13px;
+            transition: all 0.2s;
+            
+            &:hover {
+              background: var(--gray-200);
+            }
+            
+            &.active {
+              background: var(--color-primary-50);
+              color: var(--color-primary-600);
+              border-color: var(--color-primary-300);
+            }
+          }
+        }
+
+        .loading-models {
+          margin: 16px 0;
+          text-align: center;
+        }
+
+        .models-list {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+
+          .model-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            background: var(--gray-50);
+            border-radius: 6px;
+
+            .model-info {
+              display: flex;
+              align-items: center;
+              gap: 12px;
+
+              .model-id {
+                font-size: 14px;
+                font-weight: 500;
+                color: var(--gray-800);
+              }
+
+              .model-desc {
+                font-size: 13px;
+                color: var(--gray-500);
+                margin-left: 8px;
+              }
+
+              .model-type {
+                font-size: 12px;
+                height: 20px;
+                line-height: 20px;
+                padding: 0 8px;
+                border-radius: 10px;
+                margin-left: 8px;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    .empty-state {
+      padding: 40px;
+      text-align: center;
+      background: var(--gray-0);
+      border-radius: 8px;
+      border: 1px dashed var(--gray-300);
+    }
+  }
+}
+
+.modal-form-container {
+  padding-top: 12px;
+
+  .optional-text {
+    color: var(--gray-500);
+    font-weight: normal;
   }
 
   .full-width {
     width: 100%;
-  }
-}
-
-.provider-config-modal {
-  .ant-modal-body {
-    padding: 16px 0 !important;
-    .modal-loading-container {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      height: 200px;
-
-      .loading-text {
-        margin-top: 20px;
-        color: var(--gray-700);
-        font-size: 14px;
-      }
-    }
-
-    .modal-config-content {
-      max-height: 70vh;
-      overflow-y: auto;
-
-      .modal-config-header {
-        margin-bottom: 20px;
-
-        .description {
-          font-size: 14px;
-          color: var(--gray-600);
-          margin: 0;
-        }
-      }
-
-      .modal-models-section {
-        .model-search {
-          margin-bottom: 10px;
-          padding: 0;
-
-          .ant-input-affix-wrapper {
-            border-radius: 6px;
-          }
-        }
-        .selection-summary {
-          margin: 0 6px 10px;
-          font-size: 14px;
-          color: var(--gray-600);
-
-          .filter-info {
-            color: var(--gray-500);
-          }
-        }
-        .modal-checkbox-list {
-          max-height: 50vh;
-          overflow-y: auto;
-          .modal-checkbox-item {
-            display: inline-block;
-            margin-bottom: 4px;
-            margin-right: 4px;
-            padding: 4px 6px;
-            border-radius: 6px;
-            background-color: var(--gray-0);
-            border: 1px solid var(--gray-150);
-          }
-        }
-      }
-    }
-  }
-}
-
-// 针对不同状态的额外样式调整
-.unconfigured-provider {
-  .card-body {
-    .card-models {
-      opacity: 0.6;
-      pointer-events: none;
-
-      .model_name {
-        color: var(--gray-500);
-      }
-    }
-  }
-}
-
-// Simple Notice Styles
-.simple-notice {
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  margin-bottom: 12px;
-  border: 1px solid transparent; // Keep a subtle border
-
-  &.warning {
-    background-color: var(--color-warning-50);
-    color: var(--color-warning-700);
-    border-color: var(--color-warning-100);
-  }
-
-  &.info {
-    background-color: var(--color-info-50);
-    color: var(--color-info-700);
-    border-color: var(--color-info-100);
-  }
-
-  p {
-    // For warning message, if it's multiline
-    margin: 0;
-  }
-
-  .unsupported-list {
-    margin-top: 8px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .clear-btn {
-    margin-top: 8px;
-    font-size: 12px;
-    height: 24px;
-    padding: 0 8px;
   }
 }
 </style>

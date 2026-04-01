@@ -33,12 +33,12 @@
     <template #overlay>
       <a-menu class="scrollable-menu">
         <a-menu-item-group
-          v-for="(item, key) in modelKeys"
+          v-for="(item, key) in filteredModelKeys"
           :key="key"
-          :title="modelNames[item]?.name"
+          :title="filteredModelNames[item]?.name"
         >
           <a-menu-item
-            v-for="(model, idx) in modelNames[item]?.models"
+            v-for="(model, idx) in filteredModelNames[item]?.models"
             :key="`${item}-${idx}`"
             @click="handleSelectModel(item, model)"
           >
@@ -72,6 +72,10 @@ const props = defineProps({
     type: String,
     default: 'small',
     validator: (value) => ['small', 'middle', 'large'].includes(value)
+  },
+  modelType: {
+    type: String,
+    default: 'LLM' // 可以是 'LLM', 'VLM', 'ASR', 'TTS' 等
   }
 })
 
@@ -84,13 +88,57 @@ const state = reactive({
   checkingStatus: false // 是否正在检查状态
 })
 
+// 推断模型类型
+const inferModelType = (mId) => {
+  if (!mId) return 'LLM';
+  const idLower = String(mId).toLowerCase();
+  
+  if (idLower.includes('tts') || idLower.includes('text-to-speech') || idLower.includes('speech') || idLower.includes('sambert') || idLower.includes('cosyvoice')) return 'TTS';
+  if (idLower.includes('asr') || idLower.includes('speech-to-text') || idLower.includes('recogni') || idLower.includes('sensevoice') || idLower.includes('paraformer') || idLower.includes('whisper')) return 'ASR';
+  if (idLower.includes('vlm') || idLower.includes('vision') || idLower.includes('vl-') || idLower.includes('-vl') || idLower.includes('qwen-vl') || idLower.includes('qwen-omni') || idLower.includes('qwen-audio') || idLower.includes('gpt-4o') || idLower.includes('gpt-4-turbo') || idLower.includes('claude-3-5') || idLower.includes('claude-3-opus') || idLower.includes('claude-3-sonnet') || idLower.includes('claude-3-haiku') || idLower.includes('gemini-1.5') || idLower.includes('gemini-2.0') || idLower.includes('step-1v') || idLower.includes('moonshot-v1-8k-vision')) return 'VLM';
+  if (idLower.includes('embed') || idLower.includes('bge-') || idLower.includes('text-embedding')) return 'Embedding';
+  if (idLower.includes('rerank')) return 'Rerank';
+  if (idLower.includes('image') || idLower.includes('dall-e') || idLower.includes('stable-diffusion') || idLower.includes('wanx') || idLower.includes('midjourney')) return 'Image';
+  return 'LLM';
+}
+
 // 从configStore中获取所需数据
 const modelNames = computed(() => configStore.config?.model_names)
 const modelStatus = computed(() => configStore.config?.model_provider_status)
 
-// 筛选 modelStatus 中为真的key
-const modelKeys = computed(() => {
-  return Object.keys(modelStatus.value || {}).filter((key) => modelStatus.value?.[key])
+// 筛选出符合类型的模型
+const filteredModelNames = computed(() => {
+  const providers = modelNames.value || {};
+  const result = {};
+  
+  for (const provider of Object.keys(providers)) {
+    const pData = providers[provider];
+    if (!pData || !pData.models) continue;
+    
+    const filteredModels = pData.models.filter(m => {
+       const mType = inferModelType(m);
+       if (props.modelType === 'ALL') return true;
+       if (props.modelType === 'LLM') {
+           return mType === 'LLM' || mType === 'VLM';
+       }
+       return props.modelType ? mType === props.modelType : (mType === 'LLM' || mType === 'VLM');
+    });
+    
+    if (filteredModels.length > 0) {
+      result[provider] = {
+        ...pData,
+        models: filteredModels
+      };
+    }
+  }
+  return result;
+})
+
+// 筛选 modelStatus 中为真的key，并且在当前类型下有模型的key
+const filteredModelKeys = computed(() => {
+  return Object.keys(modelStatus.value || {}).filter(
+    (key) => modelStatus.value?.[key] && filteredModelNames.value[key]?.models?.length > 0
+  )
 })
 
 const resolvedSep = computed(() => props.sep || '/')

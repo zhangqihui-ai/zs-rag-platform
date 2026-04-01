@@ -1,7 +1,7 @@
 <script setup>
-import { ref, reactive, onMounted, computed, provide } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, computed, provide } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { Bot, Waypoints, LibraryBig, BarChart3, CircleCheck, Blocks, SquareCode } from 'lucide-vue-next'
+import { Bot, Waypoints, LibraryBig, BarChart3, CircleCheck, Blocks, SquareCode, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 
 import { useConfigStore } from '@/stores/config'
 import { useDatabaseStore } from '@/stores/database'
@@ -32,6 +32,13 @@ const showDebugModal = ref(false)
 // Add state for settings modal
 const showSettingsModal = ref(false)
 
+// Sidebar toggle state
+const isSidebarCollapsed = ref(false)
+
+const toggleSidebar = () => {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value
+}
+
 // Provide settings modal methods to child components
 const openSettingsModal = () => {
   showSettingsModal.value = true
@@ -59,6 +66,14 @@ const getRemoteDatabase = async () => {
   }
 }
 
+const checkWidth = () => {
+  if (window.innerWidth < 1024) {
+    isSidebarCollapsed.value = true
+  } else {
+    isSidebarCollapsed.value = false
+  }
+}
+
 onMounted(async () => {
   // 加载信息配置
   await infoStore.loadInfoConfig()
@@ -69,6 +84,13 @@ onMounted(async () => {
     await getRemoteConfig()
     taskerStore.loadTasks()
   }
+
+  checkWidth()
+  window.addEventListener('resize', checkWidth)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', checkWidth)
 })
 
 // 打印当前页面的路由信息，使用 vue3 的 setup composition API
@@ -143,11 +165,12 @@ provide('settingsModal', {
 </script>
 
 <template>
-  <div class="app-layout" :class="{ 'use-top-bar': layoutSettings.useTopBar }">
-    <div v-if="userStore.isAdmin" class="header" :class="{ 'top-bar': layoutSettings.useTopBar }">
+  <div class="app-layout" :class="{ 'use-top-bar': layoutSettings.useTopBar, 'sidebar-collapsed': isSidebarCollapsed }">
+    <div v-if="userStore.isAdmin" class="header" :class="{ 'top-bar': layoutSettings.useTopBar, 'collapsed': isSidebarCollapsed }">
       <div class="logo circle">
         <router-link to="/">
           <img :src="infoStore.organization.avatar" />
+          <span class="logo-text" v-if="!isSidebarCollapsed">RAG Platform</span>
         </router-link>
       </div>
       <div class="nav">
@@ -161,12 +184,15 @@ provide('settingsModal', {
           active-class="active"
         >
           <a-tooltip placement="right">
-            <template #title>{{ item.name }}</template>
-            <component
-              class="icon"
-              :is="route.path.startsWith(item.path) ? item.activeIcon : item.icon"
-              size="22"
-            />
+            <template #title v-if="isSidebarCollapsed">{{ item.name }}</template>
+            <div class="nav-item-content">
+              <component
+                class="icon"
+                :is="route.path.startsWith(item.path) ? item.activeIcon : item.icon"
+                size="22"
+              />
+              <span class="nav-text" v-if="!isSidebarCollapsed">{{ item.name }}</span>
+            </div>
           </a-tooltip>
         </RouterLink>
         <div
@@ -176,22 +202,31 @@ provide('settingsModal', {
           @click="taskerStore.openDrawer()"
         >
           <a-tooltip placement="right">
-            <template #title>任务中心</template>
-            <a-badge
-              :count="activeTaskCount"
-              :overflow-count="99"
-              class="task-center-badge"
-              size="small"
-            >
-              <CircleCheck class="icon" size="22" />
-            </a-badge>
+            <template #title v-if="isSidebarCollapsed">任务中心</template>
+            <div class="nav-item-content">
+              <a-badge
+                :count="activeTaskCount"
+                :overflow-count="99"
+                class="task-center-badge"
+                size="small"
+              >
+                <CircleCheck class="icon" size="22" />
+              </a-badge>
+              <span class="nav-text" v-if="!isSidebarCollapsed">任务中心</span>
+            </div>
           </a-tooltip>
         </div>
       </div>
       <div class="fill"></div>
-      <!-- 用户信息组件 -->
-      <div class="nav-item user-info">
-        <UserInfoComponent />
+      
+      <div class="nav-bottom">
+        <div class="nav-item user-info">
+          <UserInfoComponent :showRole="!isSidebarCollapsed" />
+        </div>
+        <div class="toggle-btn" @click="toggleSidebar">
+          <ChevronLeft v-if="!isSidebarCollapsed" size="20" />
+          <ChevronRight v-else size="20" />
+        </div>
       </div>
     </div>
     <router-view v-slot="{ Component, route }" id="app-router-view">
@@ -221,7 +256,8 @@ provide('settingsModal', {
 
 <style lang="less" scoped>
 // Less 变量定义
-@header-width: 50px;
+@header-collapsed-width: 60px;
+@header-expanded-width: 200px;
 
 .app-layout {
   display: flex;
@@ -241,158 +277,210 @@ div.header,
 #app-router-view {
   flex: 1 1 auto;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  flex: 0 0 @header-width;
+  flex: 0 0 @header-expanded-width;
   justify-content: flex-start;
-  align-items: center;
+  align-items: stretch;
   background-color: var(--main-0);
   height: 100%;
-  width: @header-width;
+  width: @header-expanded-width;
   border-right: 1px solid var(--gray-100);
+  transition: width 0.3s cubic-bezier(0.2, 0, 0, 1), flex 0.3s cubic-bezier(0.2, 0, 0, 1);
+  overflow: hidden;
+
+  &.collapsed {
+    width: @header-collapsed-width;
+    flex: 0 0 @header-collapsed-width;
+    align-items: center;
+
+    .logo {
+      width: 34px;
+      margin: 12px 0 20px 0;
+      justify-content: center;
+      img {
+        margin: 0;
+      }
+    }
+
+    .nav {
+      padding: 0;
+      align-items: center;
+    }
+
+    .nav-item {
+      width: 40px;
+      padding: 0;
+      justify-content: center;
+      
+      .nav-item-content {
+        justify-content: center;
+      }
+    }
+
+    .nav-bottom {
+      padding: 12px 0;
+      align-items: center;
+      
+      .nav-item.user-info {
+        padding: 4px 0;
+        justify-content: center;
+        &:hover {
+          background-color: transparent;
+        }
+      }
+
+      .toggle-btn {
+        align-self: center;
+      }
+    }
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    height: 34px;
+    margin: 12px 16px 20px 16px;
+    transition: all 0.3s cubic-bezier(0.2, 0, 0, 1);
+    white-space: nowrap;
+    overflow: hidden;
+
+    a {
+      display: flex;
+      align-items: center;
+      text-decoration: none;
+      color: var(--gray-900);
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    img {
+      width: 34px;
+      height: 34px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .logo-text {
+      margin-left: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      opacity: 1;
+      transition: opacity 0.3s;
+    }
+  }
 
   .nav {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
+    justify-content: flex-start;
+    align-items: stretch;
     position: relative;
-    // height: 45px;
-    gap: 16px;
+    gap: 8px;
+    padding: 0 12px;
   }
 
   .fill {
     flex-grow: 1;
   }
 
-  .logo {
-    width: 34px;
-    height: 34px;
-    margin: 6px 0 20px 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      border-radius: 4px; // 50% for circle
-    }
-
-    & > a {
-      text-decoration: none;
-      font-size: 24px;
-      font-weight: bold;
-      color: var(--gray-900);
-    }
-  }
-
   .nav-item {
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    padding: 4px;
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 8px;
     background-color: transparent;
     color: var(--gray-700);
-    font-size: 20px;
-    transition:
-      background-color 0.2s ease-in-out,
-      color 0.2s ease-in-out;
+    font-size: 14px;
+    transition: all 0.2s ease-in-out;
     margin: 0;
     text-decoration: none;
     cursor: pointer;
     outline: none;
 
-    & > svg:focus {
-      outline: none;
+    .nav-item-content {
+      display: flex;
+      align-items: center;
+      width: 100%;
     }
-    & > svg:focus-visible {
+
+    .icon {
+      flex-shrink: 0;
+    }
+
+    .nav-text {
+      margin-left: 12px;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    & > svg:focus, & > svg:focus-visible {
       outline: none;
     }
 
     &.active {
-      background-color: var(--gray-100);
-      font-weight: bold;
+      background-color: var(--main-10);
       color: var(--main-color);
-    }
-
-    &.warning {
-      color: var(--color-error-500);
+      font-weight: 600;
     }
 
     &:hover {
+      background-color: var(--gray-50);
       color: var(--main-color);
     }
 
-    &.github {
-      padding: 10px 12px;
-      margin-bottom: 16px;
-      &:hover {
-        background-color: transparent;
-        border: 1px solid transparent;
-      }
-
-      .github-link {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        color: inherit;
-      }
-
-      .github-stars {
-        display: flex;
-        align-items: center;
-        font-size: 12px;
-        margin-top: 4px;
-
-        .star-icon {
-          color: var(--color-warning-500);
-          font-size: 12px;
-          margin-right: 2px;
-        }
-
-        .star-count {
-          font-weight: 600;
-        }
-      }
-    }
-
-    &.api-docs {
-      padding: 10px 12px;
-    }
-    &.docs {
-      display: none;
-    }
     &.task-center {
       .task-center-badge {
-        width: 100%;
         display: flex;
         justify-content: center;
-      }
-    }
-
-    &.theme-toggle-nav {
-      .theme-toggle-icon {
-        display: flex;
         align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
-        cursor: pointer;
-        color: var(--gray-1000);
-        transition: color 0.2s ease-in-out;
-
-        &:hover {
-          color: var(--main-color);
-        }
       }
     }
-    &.user-info {
-      margin-bottom: 8px;
+  }
+
+  .nav-bottom {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    border-top: 1px solid var(--gray-100);
+    gap: 8px;
+
+    .nav-item.user-info {
+      width: 100%;
+      height: auto;
+      padding: 4px 12px;
+      margin: 0;
+      justify-content: flex-start;
+      border-radius: 8px;
+      &:hover {
+        background-color: var(--gray-50);
+      }
+    }
+
+    .toggle-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      color: var(--gray-500);
+      cursor: pointer;
+      transition: all 0.2s;
+      align-self: flex-end;
+
+      &:hover {
+        background-color: var(--gray-100);
+        color: var(--gray-900);
+      }
     }
   }
 }
@@ -411,11 +499,12 @@ div.header,
   background-color: var(--main-20);
   padding: 0 20px;
   gap: 24px;
+  align-items: center;
 
   .logo {
     width: fit-content;
     height: 28px;
-    margin-right: 16px;
+    margin: 0 16px 0 0;
     display: flex;
     align-items: center;
 
@@ -437,6 +526,7 @@ div.header,
     flex-direction: row;
     height: auto;
     gap: 20px;
+    padding: 0;
   }
 
   .nav-item {
@@ -458,62 +548,23 @@ div.header,
       }
     }
 
-    .text {
+    .nav-text {
       margin-top: 0;
+      margin-left: 0;
       font-size: 15px;
     }
+  }
 
-    &.github {
-      padding: 8px 12px;
+  .nav-bottom {
+    flex-direction: row;
+    padding: 0;
+    border-top: none;
+    margin-left: auto;
+    gap: 16px;
+    align-items: center;
 
-      .icon {
-        margin-right: 0;
-        font-size: 18px;
-      }
-
-      &.active {
-        color: var(--main-color);
-      }
-
-      a {
-        display: flex;
-        align-items: center;
-      }
-
-      .github-stars {
-        display: flex;
-        align-items: center;
-        margin-left: 6px;
-
-        .star-icon {
-          color: var(--color-warning-500);
-          font-size: 14px;
-          margin-right: 2px;
-        }
-      }
-    }
-
-    &.theme-toggle-nav {
-      padding: 8px 12px;
-
-      .theme-toggle-icon {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--gray-1000);
-        transition: color 0.2s ease-in-out;
-        cursor: pointer;
-
-        &:hover {
-          color: var(--main-color);
-        }
-      }
-
-      &.active {
-        .theme-toggle-icon {
-          color: var(--main-color);
-        }
-      }
+    .toggle-btn {
+      display: none; // Hide toggle button in top-bar mode
     }
   }
 }

@@ -406,7 +406,7 @@ const handleAvatarChange = async (info) => {
   align-items: center;
   justify-content: center;
   color: var(--gray-800);
-  // margin-bottom: 16px;
+  width: 100%;
 }
 
 .user-info-dropdown {

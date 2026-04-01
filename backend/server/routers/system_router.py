@@ -235,6 +235,18 @@ async def update_model_provider_settings(
         api_key = payload.get("api_key")
         set_as_system_default = bool(payload.get("set_as_system_default", False))
 
+        # 后端拦截：如果提供了API Key，测试可用性
+        if api_key is not None:
+            provider_info = config.model_names.get(provider_id)
+            if not provider_info:
+                raise ValueError(f"Unknown model provider: {provider_id}")
+            
+            test_model = default_model or provider_info.default or (provider_info.models[0] if provider_info.models else None)
+            if test_model:
+                status = await test_chat_model_status(provider_id, test_model, override_api_key=api_key)
+                if status.get("status") == "error" or status.get("status") == "unavailable":
+                    raise ValueError(f"API Key 验证失败，禁止保存: {status.get('message')}")
+
         updated_by = getattr(current_user, "user_id", None) or str(current_user.id)
         await config.update_provider_settings_async(
             provider_id,
@@ -293,12 +305,30 @@ async def add_custom_provider(
 ):
     """添加自定义供应商"""
     try:
+        # 后端拦截：如果提供了API Key和Base URL，测试可用性
+        api_key = provider_data.get("env")
+        base_url = provider_data.get("base_url")
+        model_name = provider_data.get("default") or (provider_data.get("models", [])[0] if provider_data.get("models") else None)
+        
+        if api_key and base_url and model_name and api_key != "none":
+            from zs_rag_platform.models.chat import OpenAIBase
+            model = OpenAIBase(api_key=api_key, base_url=base_url, model_name=model_name)
+            test_messages = [{"role": "user", "content": "Say 1"}]
+            try:
+                response = await model.call(test_messages, stream=False)
+                if not (response and response.content):
+                    raise ValueError("响应无效")
+            except Exception as test_err:
+                raise ValueError(f"API Key 验证失败，禁止保存: {str(test_err)}")
+
         updated_by = getattr(current_user, "user_id", None) or str(current_user.id)
         success = await config.add_custom_provider_async(provider_id, provider_data, updated_by=updated_by)
         if success:
             return {"message": f"自定义供应商 {provider_id} 添加成功"}
         else:
             raise HTTPException(status_code=400, detail=f"供应商ID {provider_id} 已存在，请使用其他ID")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"添加自定义供应商失败 {provider_id}: {e}")
         raise HTTPException(status_code=500, detail=f"添加自定义供应商失败: {str(e)}")
@@ -312,12 +342,30 @@ async def update_custom_provider(
 ):
     """更新自定义供应商"""
     try:
+        # 后端拦截：如果提供了API Key，测试可用性
+        api_key = provider_data.get("env")
+        base_url = provider_data.get("base_url")
+        model_name = provider_data.get("default") or (provider_data.get("models", [])[0] if provider_data.get("models") else None)
+        
+        if api_key and base_url and model_name and api_key != "none":
+            from zs_rag_platform.models.chat import OpenAIBase
+            model = OpenAIBase(api_key=api_key, base_url=base_url, model_name=model_name)
+            test_messages = [{"role": "user", "content": "Say 1"}]
+            try:
+                response = await model.call(test_messages, stream=False)
+                if not (response and response.content):
+                    raise ValueError("响应无效")
+            except Exception as test_err:
+                raise ValueError(f"API Key 验证失败，禁止保存: {str(test_err)}")
+
         updated_by = getattr(current_user, "user_id", None) or str(current_user.id)
         success = await config.update_custom_provider_async(provider_id, provider_data, updated_by=updated_by)
         if success:
             return {"message": f"自定义供应商 {provider_id} 更新成功"}
         else:
             raise HTTPException(status_code=404, detail=f"自定义供应商 {provider_id} 不存在或更新失败")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"更新自定义供应商失败 {provider_id}: {e}")
         raise HTTPException(status_code=500, detail=f"更新自定义供应商失败: {str(e)}")
@@ -345,15 +393,30 @@ async def test_custom_provider(
     try:
         # 从请求中获取model_name
         model_name = request.get("model_name")
+        api_key = request.get("api_key")
+        base_url = request.get("base_url")
+
         if not model_name:
             raise HTTPException(status_code=400, detail="缺少model_name参数")
 
-        # 检查供应商是否存在
-        if provider_id not in config.model_names:
+        # 检查供应商是否存在 (如果是新添加测试，就不必存在)
+        if provider_id not in config.model_names and not (api_key and base_url):
             raise HTTPException(status_code=404, detail=f"供应商 {provider_id} 不存在")
 
-        # 测试模型状态
-        status = await test_chat_model_status(provider_id, model_name)
+        if provider_id not in config.model_names:
+            # 临时测试新供应商
+            from zs_rag_platform.models.chat import OpenAIBase
+            model = OpenAIBase(api_key=api_key, base_url=base_url, model_name=model_name)
+            test_messages = [{"role": "user", "content": "Say 1"}]
+            response = await model.call(test_messages, stream=False)
+            if response and response.content:
+                status = {"provider": provider_id, "model_name": model_name, "status": "available", "message": "连接正常"}
+            else:
+                status = {"provider": provider_id, "model_name": model_name, "status": "unavailable", "message": "响应无效"}
+        else:
+            # 测试模型状态 (覆盖配置)
+            status = await test_chat_model_status(provider_id, model_name, override_api_key=api_key, override_base_url=base_url)
+            
         return {"status": status, "message": "测试完成"}
     except HTTPException:
         raise
@@ -362,4 +425,40 @@ async def test_custom_provider(
         return {
             "message": f"测试自定义供应商失败: {e}",
             "status": {"provider": provider_id, "model_name": model_name, "status": "error", "message": str(e)},
+        }
+
+@system.post("/model-providers/{provider_id}/test")
+async def test_builtin_provider(
+    provider_id: str, request: dict = Body(..., description="测试请求"), current_user: User = Depends(get_admin_user)
+):
+    """测试内置供应商连接(使用新配置)"""
+    try:
+        api_key = request.get("api_key")
+        
+        if provider_id not in config.model_names:
+            raise HTTPException(status_code=404, detail=f"供应商 {provider_id} 不存在")
+            
+        provider_info = config.model_names[provider_id]
+        model_name = request.get("model_name") or provider_info.default or (provider_info.models[0] if provider_info.models else None)
+        
+        if not model_name:
+            raise HTTPException(status_code=400, detail="该服务商未配置可用模型")
+
+        status = await test_chat_model_status(provider_id, model_name, override_api_key=api_key)
+        
+        # 抛出验证失败错误
+        if status.get("status") == "error" or status.get("status") == "unavailable":
+            return {
+                "message": f"连接测试失败: {status.get('message')}",
+                "status": status,
+            }
+            
+        return {"status": status, "message": "测试完成"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"测试供应商失败 {provider_id}: {e}")
+        return {
+            "message": f"测试失败: {e}",
+            "status": {"provider": provider_id, "status": "error", "message": str(e)},
         }

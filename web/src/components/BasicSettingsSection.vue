@@ -4,52 +4,15 @@
       <div class="section-title">默认项配置</div>
       <div class="settings-panel">
         <template v-if="userStore.isSuperAdmin">
-          <div class="setting-row two-cols">
+          <div class="setting-row">
             <div class="col-item">
-              <div class="setting-label">{{ items?.default_model?.des || '默认对话模型' }}</div>
-              <div class="setting-content">
-                <ModelSelectorComponent
-                  @select-model="handleChatModelSelect"
-                  :model_spec="configStore.config?.default_model"
-                  placeholder="请选择默认模型"
-                />
-              </div>
-            </div>
-            <div class="col-item">
-              <div class="setting-label">{{ items?.fast_model?.des }}</div>
+              <div class="setting-label">{{ items?.fast_model?.des || '快速响应模型' }}</div>
               <div class="setting-content">
                 <ModelSelectorComponent
                   @select-model="handleFastModelSelect"
                   :model_spec="configStore.config?.fast_model"
                   placeholder="请选择模型"
                 />
-              </div>
-            </div>
-          </div>
-          <div class="setting-row two-cols">
-            <div class="col-item">
-              <div class="setting-label">{{ items?.embed_model?.des }}</div>
-              <div class="setting-content">
-                <EmbeddingModelSelector
-                  :value="configStore.config?.embed_model"
-                  @change="handleChange('embed_model', $event)"
-                  style="width: 100%"
-                />
-              </div>
-            </div>
-            <div class="col-item">
-              <div class="setting-label">{{ items?.reranker?.des }}</div>
-              <div class="setting-content">
-                <a-select
-                  class="full-width"
-                  :value="configStore.config?.reranker"
-                  @change="handleChange('reranker', $event)"
-                  placeholder="请选择重排序模型"
-                >
-                  <a-select-option v-for="(name, idx) in rerankerChoices" :key="idx" :value="name"
-                    >{{ name }}
-                  </a-select-option>
-                </a-select>
               </div>
             </div>
           </div>
@@ -186,17 +149,12 @@ import { useAgentStore } from '@/stores/agent'
 import { useUserStore } from '@/stores/user'
 import { Globe } from 'lucide-vue-next'
 import ModelSelectorComponent from '@/components/ModelSelectorComponent.vue'
-import EmbeddingModelSelector from '@/components/EmbeddingModelSelector.vue'
 
 const configStore = useConfigStore()
 const agentStore = useAgentStore()
 const userStore = useUserStore()
 const items = computed(() => configStore.config?._config_items || {})
 const isSettingDefaultAgent = ref(false)
-
-const rerankerChoices = computed(() => {
-  return Object.keys(configStore?.config?.reranker_names || {}) || []
-})
 
 const agentOptions = computed(() =>
   (agentStore.agents || []).map((agent) => ({

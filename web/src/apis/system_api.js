@@ -182,8 +182,17 @@ export const customProviderApi = {
    * @param {string} modelName - 要测试的模型名称
    * @returns {Promise} - 测试结果
    */
-  testCustomProvider: async (providerId, modelName) => {
+  testCustomProvider: async (providerId, modelName, apiKey, baseUrl) => {
     return apiAdminPost(`/api/system/custom-providers/${encodeURIComponent(providerId)}/test`, {
+      model_name: modelName,
+      api_key: apiKey,
+      base_url: baseUrl
+    })
+  },
+  
+  testBuiltinProvider: async (providerId, apiKey, modelName) => {
+    return apiAdminPost(`/api/system/model-providers/${encodeURIComponent(providerId)}/test`, {
+      api_key: apiKey,
       model_name: modelName
     })
   }

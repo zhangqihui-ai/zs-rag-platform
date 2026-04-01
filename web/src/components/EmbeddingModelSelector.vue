@@ -78,7 +78,15 @@ const state = reactive({
 })
 
 const embedModelChoices = computed(() => {
-  return Object.keys(configStore?.config?.embed_model_names || {}) || []
+  const models = Object.keys(configStore?.config?.embed_model_names || {}) || []
+  const providerStatus = configStore?.config?.model_provider_status || {}
+  const modelNames = configStore?.config?.model_names || {}
+  
+  return models.filter(modelName => {
+    const provider = modelName.split('/')[0]
+    const mId = modelName.substring(provider.length + 1)
+    return providerStatus[provider] === true && modelNames[provider]?.models?.includes(mId)
+  })
 })
 
 // 检查所有embedding模型状态

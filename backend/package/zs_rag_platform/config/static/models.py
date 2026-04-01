@@ -162,6 +162,22 @@ DEFAULT_CHAT_MODEL_PROVIDERS: dict[str, ChatModelProvider] = {
         env="MODELSCOPE_ACCESS_TOKEN",
         models=["ZhipuAI/GLM-5", "ZhipuAI/GLM-4.7-Flash", "MiniMax/MiniMax-M2.5", "moonshotai/Kimi-K2.5", ""],
     ),
+    "vllm": ChatModelProvider(
+        name="vLLM",
+        url="https://vllm.readthedocs.io/",
+        base_url="http://localhost:8000/v1",
+        default="",
+        env="VLLM_API_KEY",
+        models=[],
+    ),
+    "ollama": ChatModelProvider(
+        name="Ollama",
+        url="https://ollama.com/",
+        base_url="http://localhost:11434/v1",
+        default="",
+        env="OLLAMA_API_KEY",
+        models=[],
+    ),
 }
 
 

@@ -1,17 +1,33 @@
 <template>
   <div class="model-providers-view">
     <div class="page-header">
-      <h2>模型配置</h2>
-      <p>管理系统内置和自定义的大语言模型供应商</p>
+      <div class="header-left">
+        <h2>模型配置</h2>
+        <p>管理系统内置和自定义的大语言模型供应商</p>
+      </div>
+      <div class="header-right">
+        <a-button type="primary" class="add-btn" @click="handleAddModel">
+          添加模型
+        </a-button>
+      </div>
     </div>
     <div class="page-content">
-      <ModelProvidersComponent />
+      <ModelProvidersComponent ref="providersComponent" />
     </div>
   </div>
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import ModelProvidersComponent from '@/components/ModelProvidersComponent.vue'
+
+const providersComponent = ref(null)
+
+const handleAddModel = () => {
+  if (providersComponent.value && providersComponent.value.openAddModelModal) {
+    providersComponent.value.openAddModelModal()
+  }
+}
 </script>
 
 <style scoped lang="less">
@@ -27,18 +43,36 @@ import ModelProvidersComponent from '@/components/ModelProvidersComponent.vue'
 
   .page-header {
     margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     
-    h2 {
-      margin: 0 0 8px 0;
-      font-size: 24px;
-      font-weight: 600;
-      color: var(--text-color-primary, #1f2329);
+    .header-left {
+      h2 {
+        margin: 0 0 8px 0;
+        font-size: 24px;
+        font-weight: 600;
+        color: var(--text-color-primary, #1f2329);
+      }
+      
+      p {
+        margin: 0;
+        color: var(--text-color-secondary, #8f959e);
+        font-size: 14px;
+      }
     }
-    
-    p {
-      margin: 0;
-      color: var(--text-color-secondary, #8f959e);
-      font-size: 14px;
+
+    .header-right {
+      .add-btn {
+        height: 36px;
+        border-radius: 6px;
+        font-weight: 500;
+        padding: 0 20px;
+        background-color: var(--color-primary-600);
+        &:hover {
+          background-color: var(--color-primary-500);
+        }
+      }
     }
   }
 
