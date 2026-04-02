@@ -59,6 +59,8 @@ services:
         condition: service_healthy
 
   worker:
+    profiles:
+      - all
     build:
       context: .
       dockerfile: docker/api.Dockerfile
